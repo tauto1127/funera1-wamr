@@ -3,6 +3,10 @@
 
 #include "../common/wasm_exec_env.h"
 #include "../interpreter/wasm_interp.h"
+#include <time.h>
+
+extern struct timespec startAtNop;
+extern struct timespec endAtNop;
 
 void wasm_set_checkpoint(bool f);
 bool wasm_get_checkpoint();

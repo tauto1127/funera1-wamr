@@ -6,6 +6,10 @@
 #include "wasm_migration.h"
 #include "wasm_dump.h"
 #include "wasm_dispatch.h"
+#include <time.h>
+
+struct timespec startAtNop;  // 定義（初期化しない）
+struct timespec endAtNop;    // 定義（初期化しない）
 
 #define BH_PLATFORM_LINUX 0
 #if WASM_ENABLE_FAST_INTERP == 0

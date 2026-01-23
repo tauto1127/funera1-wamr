@@ -1417,6 +1417,8 @@ wasm_interp_call_func_import(WASMModuleInstance *module_inst,
             perror("failed to dump\n");                                     \
             exit(1);                                                        \
         }                                                                   \
+        clock_gettime(CLOCK_MONOTONIC, &endAtNop);                         \
+        printf("checkpoint time nopから:%lu", get_time(startAtNop, endAtNop));      \
         LOG_DEBUG("dispatch_count: %d\n", dispatch_count);                  \
         exit(0);                                                            \
     } while(0)                                                              
@@ -1693,6 +1695,7 @@ wasm_interp_call_func_bytecode(WASMModuleInstance *module,
             }
 
             HANDLE_OP(WASM_OP_NOP) { 
+                clock_gettime(CLOCK_MONOTONIC, &startAtNop);
                 // NOPでチェックポイント
                 bool is_nop_checkpoint = getenv("NOP_CKPT");
                 if (is_nop_checkpoint) {
