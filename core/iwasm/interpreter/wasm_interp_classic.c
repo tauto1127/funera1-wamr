@@ -1409,6 +1409,10 @@ wasm_interp_call_func_import(WASMModuleInstance *module_inst,
         uint32 *dummy_sp;                                                   \
         dummy_ip = frame_ip;                                                \
         dummy_sp = frame_sp;                                                \
+        clock_gettime(CLOCK_MONOTONIC, &endAtNop);                         \
+        if (!wasm_ckpt_profile_enabled()) {                                 \
+            printf("nopからdumpまで:%lu", get_time(startAtNop, endAtNop));  \
+        }                                                                   \
         int rc = wasm_dump(exec_env, module, memory,                        \
             globals, global_data, global_addr, cur_func,                    \
             frame, dummy_ip, dummy_sp, frame_csp,                           \
@@ -1417,9 +1421,15 @@ wasm_interp_call_func_import(WASMModuleInstance *module_inst,
             perror("failed to dump\n");                                     \
             exit(1);                                                        \
         }                                                                   \
-        clock_gettime(CLOCK_MONOTONIC, &endAtNop);                         \
-        printf("checkpoint time nopから:%lu", get_time(startAtNop, endAtNop));      \
         LOG_DEBUG("dispatch_count: %d\n", dispatch_count);                  \
+        clock_gettime(CLOCK_MONOTONIC, &endAtNop);                         \
+        if (wasm_ckpt_profile_enabled()) {                                  \
+            wasm_ckpt_profile_finish_checkpoint();                           \
+        }                                                                   \
+        else {                                                              \
+            printf("nopからcheckpoint完了:%lu",                              \
+                   get_time(startAtNop, endAtNop));                         \
+        }                                                                   \
         exit(0);                                                            \
     } while(0)                                                              
 
@@ -1444,10 +1454,11 @@ int get_env_int(const char *env_var, int default_value) {
 static int dispatch_count = 0;
 int ckpt_point = -1;
 #define CHECK_DUMP()                                                        \
-    dispatch_count++;                                                       \
-    if (wasm_get_checkpoint() || dispatch_count == ckpt_point) {            \
+    if (wasm_get_checkpoint()) {            \
+        printf("チェックポイントdispatch: %d\n", dispatch_count++);\
         DO_CHECKPOINT();                                                    \
-    }
+    }\
+    dispatch_count++;
 
 // #define FETCH_OPCODE_AND_DISPATCH() goto *handle_table[*frame_ip++]
 #define FETCH_OPCODE_AND_DISPATCH()                                     \
@@ -1521,6 +1532,7 @@ static void clear_refs() {
 }
 
 bool done_flag = false;
+int boot_num = 0;
 
 static void
 wasm_interp_call_func_bytecode(WASMModuleInstance *module,
@@ -1625,13 +1637,21 @@ wasm_interp_call_func_bytecode(WASMModuleInstance *module,
     // Clear soft-dirty bit
     clear_refs();
 #endif
+    if(boot_num != 0) exit(0);
 
     // リストアの初期化時間の計測(終了)
     struct timespec ts1;
+    struct timespec startRestoreAt, endRestoreAt;
     clock_gettime(CLOCK_MONOTONIC, &ts1);
     fprintf(stderr, "boot_end, %lu\n", (uint64_t)(ts1.tv_sec*1e9) + ts1.tv_nsec);
 
     if (get_restore_flag()) {
+        bool restore_profile_enabled = wasm_ckpt_profile_enabled();
+        boot_num++;
+        clock_gettime(CLOCK_MONOTONIC, &startRestoreAt);
+        if (restore_profile_enabled) {
+            wasm_ckpt_profile_reset_events();
+        }
         // bool done_flag;
         int rc;
         struct timespec ts2;
@@ -1639,7 +1659,12 @@ wasm_interp_call_func_bytecode(WASMModuleInstance *module,
         clock_gettime(CLOCK_MONOTONIC, &ts1);
         frame = wasm_restore_stack(&exec_env);
         clock_gettime(CLOCK_MONOTONIC, &ts2);
-        fprintf(stderr, "stack, %lu\n", get_time(ts1, ts2));
+        if (restore_profile_enabled) {
+            wasm_ckpt_profile_record_phase("restore_stack", &ts1, &ts2);
+        }
+        else {
+            fprintf(stderr, "stack, %lu\n", get_time(ts1, ts2));
+        }
         if (frame == NULL) {
             perror("Error:wasm_interp_func_bytecode:frame is NULL\n");
             return;
@@ -1677,6 +1702,13 @@ wasm_interp_call_func_bytecode(WASMModuleInstance *module,
         frame_lp = frame->lp;
         wasm_set_checkpoint(false);
         UPDATE_ALL_FROM_FRAME();
+        clock_gettime(CLOCK_MONOTONIC, &endRestoreAt);
+        if (restore_profile_enabled) {
+            wasm_ckpt_profile_finish_restore(&startRestoreAt, &endRestoreAt);
+        }
+        else {
+            fprintf(stderr, "restore, %lu\n", get_time(startRestoreAt, endRestoreAt));
+        }
         FETCH_OPCODE_AND_DISPATCH();
     }
 

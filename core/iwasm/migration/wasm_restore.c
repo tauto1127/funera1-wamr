@@ -6,6 +6,7 @@
 #include "../interpreter/wasm_runtime.h"
 #include "wasm_migration.h"
 #include "wasm_restore.h"
+#include "wasm_dump.h"
 
 static bool restore_flag;
 void set_restore_flag(bool f)
@@ -278,26 +279,52 @@ int wasm_restore(WASMModuleInstance **module,
             bool *done_flag)
 {
     struct timespec ts1, ts2;
+    struct timespec restore_core_start, restore_core_end;
+    bool profile_enabled = wasm_ckpt_profile_enabled();
+
+    if (profile_enabled) {
+        clock_gettime(CLOCK_MONOTONIC, &restore_core_start);
+    }
     // restore memory
     clock_gettime(CLOCK_MONOTONIC, &ts1);
     wasm_restore_memory(*module, memory, maddr);
     clock_gettime(CLOCK_MONOTONIC, &ts2);
-    fprintf(stderr, "memory, %lu\n", get_time(ts1, ts2));
+    if (profile_enabled) {
+        wasm_ckpt_profile_record_phase("restore_memory", &ts1, &ts2);
+    }
+    else {
+        fprintf(stderr, "memory, %lu\n", get_time(ts1, ts2));
+    }
     // printf("Success to restore linear memory\n");
 
     // restore globals
     clock_gettime(CLOCK_MONOTONIC, &ts1);
     wasm_restore_global(*module, *globals, global_data, global_addr);
     clock_gettime(CLOCK_MONOTONIC, &ts2);
-    fprintf(stderr, "global, %lu\n", get_time(ts1, ts2));
+    if (profile_enabled) {
+        wasm_ckpt_profile_record_phase("restore_global", &ts1, &ts2);
+    }
+    else {
+        fprintf(stderr, "global, %lu\n", get_time(ts1, ts2));
+    }
     // printf("Success to restore globals\n");
 
     // restore program counter
     clock_gettime(CLOCK_MONOTONIC, &ts1);
     wasm_restore_program_counter(*module, frame_ip);
     clock_gettime(CLOCK_MONOTONIC, &ts2);
-    fprintf(stderr, "program counter, %lu\n", get_time(ts1, ts2));
+    if (profile_enabled) {
+        wasm_ckpt_profile_record_phase("restore_pc", &ts1, &ts2);
+    }
+    else {
+        fprintf(stderr, "program counter, %lu\n", get_time(ts1, ts2));
+    }
     // printf("Success to program counter\n");
+    if (profile_enabled) {
+        clock_gettime(CLOCK_MONOTONIC, &restore_core_end);
+        wasm_ckpt_profile_record_phase("restore_core", &restore_core_start,
+                                       &restore_core_end);
+    }
 
     return 0;
 }

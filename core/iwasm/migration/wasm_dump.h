@@ -10,6 +10,14 @@ extern struct timespec endAtNop;
 
 void wasm_set_checkpoint(bool f);
 bool wasm_get_checkpoint();
+bool wasm_ckpt_profile_enabled(void);
+void wasm_ckpt_profile_reset_events(void);
+void wasm_ckpt_profile_record_phase(const char *phase,
+                                    const struct timespec *start_ts,
+                                    const struct timespec *end_ts);
+void wasm_ckpt_profile_finish_checkpoint(void);
+void wasm_ckpt_profile_finish_restore(const struct timespec *start_ts,
+                                      const struct timespec *end_ts);
 
 int wasm_dump(WASMExecEnv *exec_env,
          WASMModuleInstance *module,
